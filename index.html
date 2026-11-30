@@ -17,9 +17,26 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: #111; }
-  header { background: var(--navy); color: #fff; padding: 14px 16px; }
-  header .ralli { font-size: 1.25rem; font-weight: 700; max-width: 960px; margin: 0 auto; }
-  header .pv { font-size: .85rem; opacity: .75; margin: 2px auto 0; max-width: 960px; }
+  header { background: var(--navy); color: #fff; padding: 12px 16px 0; }
+  header .sisa { max-width: 960px; margin: 0 auto; }
+  header .brand { font-size: 1.2rem; font-weight: 800; font-style: italic; letter-spacing: .5px; }
+  header .brand span { color: var(--orange); }
+  .tabit { display: flex; gap: 22px; margin-top: 8px; }
+  .tabit a { color: #fff; opacity: .65; text-decoration: none; font-weight: 600; padding: 8px 0 10px; border-bottom: 3px solid transparent; }
+  .tabit a.aktiivinen { opacity: 1; border-bottom-color: var(--orange); }
+  .ralli-nimi { font-size: 1.05rem; font-weight: 700; }
+  .ralli-pv { color: #555; font-size: .85rem; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .kal-rivi { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--line); }
+  .kal-rivi:last-child { border-bottom: none; }
+  .kal-nro { width: 26px; text-align: right; color: #777; font-variant-numeric: tabular-nums; }
+  .kal-tiedot { flex: 1; min-width: 0; }
+  .kal-nimi { font-weight: 600; }
+  .kal-ala { color: #555; font-size: .85rem; }
+  .kal-laskuri { font-size: .85rem; font-weight: 600; white-space: nowrap; }
+  .kal-rivi.ajettu .kal-nimi, .kal-rivi.ajettu .kal-ala, .kal-rivi.ajettu .kal-laskuri { color: #999; }
+  .kal-rivi.seuraava { background: var(--live); border-left: 4px solid var(--orange); border-radius: 4px; padding-left: 8px; }
+  .kal-rivi.seuraava .kal-laskuri { color: var(--orange); }
+  .kal-rivi.suomi .kal-nimi { color: var(--fin); font-weight: 700; }
   main { max-width: 960px; margin: 0 auto; padding: 12px; }
   .kortti { background: #fff; border-radius: 10px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
   h2 { font-size: 1.05rem; margin: 0 0 8px; }
@@ -72,8 +89,13 @@
 <body>
 <div id="splash"><img src="icon-192.png" alt=""><div class="teksti" id="splashTeksti">Ladataan…</div></div>
 <header>
-  <div class="ralli" id="ralli">Ralli Live</div>
-  <div class="pv" id="pv"></div>
+  <div class="sisa">
+    <div class="brand">RALLI <span>LIVE</span></div>
+    <nav class="tabit">
+      <a href="#tulokset" id="tab-tulokset">Tulokset</a>
+      <a href="#kalenteri" id="tab-kalenteri">Kalenteri</a>
+    </nav>
+  </div>
 </header>
 <main id="sisalto"><div class="kortti">Ladataan…</div></main>
 <div id="tila"></div>
@@ -86,6 +108,27 @@ const API = 'https://p-p.redbull.com/rb-wrccom-lintegration-yv-prod/api/events/'
 const LUOKAT = { Rally1: 'WRC', Rally2: 'WRC2', Rally3: 'WRC3' };   // muut luokat jätetään pois
 const PAIVITYS_MS = 30000;
 
+// ===== Kauden kalenteri: päivitetään kerran vuodessa (tai peruutuksen sattuessa) =====
+const KAUSI_VUOSI = 2027;
+const KAUSI = [
+  { nimi: 'Monte Carlo',        alku: '2027-01-21', loppu: '2027-01-24', alusta: 'asfaltti, lumi ja jää' },
+  { nimi: 'Ruotsi',             alku: '2027-02-18', loppu: '2027-02-21', alusta: 'lumi ja jää' },
+  { nimi: 'Safari, Kenia',      alku: '2027-03-18', loppu: '2027-03-21', alusta: 'sora' },
+  { nimi: 'Kroatia',            alku: '2027-04-08', loppu: '2027-04-11', alusta: 'asfaltti' },
+  { nimi: 'Kanariansaaret',     alku: '2027-05-06', loppu: '2027-05-09', alusta: 'asfaltti' },
+  { nimi: 'Japani',             alku: '2027-06-03', loppu: '2027-06-06', alusta: 'asfaltti' },
+  { nimi: 'Akropolis, Kreikka', alku: '2027-06-24', loppu: '2027-06-27', alusta: 'sora' },
+  { nimi: 'Italia, Rooma',      alku: '2027-07-08', loppu: '2027-07-11', alusta: 'asfaltti' },
+  { nimi: 'Viro',               alku: '2027-07-22', loppu: '2027-07-25', alusta: 'sora' },
+  { nimi: 'Suomi',              alku: '2027-07-29', loppu: '2027-08-01', alusta: 'sora', suomi: true },
+  { nimi: 'USA',                alku: '2027-08-26', loppu: '2027-08-29', alusta: 'sora' },
+  { nimi: 'Skotlanti',          alku: '2027-09-30', loppu: '2027-10-03', alusta: 'sora' },
+  { nimi: 'Paraguay',           alku: '2027-10-21', loppu: '2027-10-24', alusta: 'sora' },
+  { nimi: 'Chile',              alku: '2027-11-04', loppu: '2027-11-07', alusta: 'sora' },
+  { nimi: 'Saudi-Arabia',       alku: '2027-11-25', loppu: '2027-11-28', alusta: 'sora' }
+];
+
+let nakyma = null;   // 'tulokset' tai 'kalenteri'
 let tapahtuma = null, kuljettajat = null, kjHaettu = 0;
 let data = null, valittu = 'Kaikki', aikatauluAuki = false;
 
@@ -142,7 +185,7 @@ function kuljettajaKartta(entries) {
 
 // ---------- datan haku ----------
 async function paivita() {
-  if (document.hidden) return;   // ei turhia hakuja, kun välilehti ei ole näkyvissä
+  if (document.hidden || nakyma !== 'tulokset') return;   // ei turhia hakuja
   try {
     if (!tapahtuma) tapahtuma = await hae('.json');
     const rallyId = (tapahtuma.rallies.find(r => r.isMain) || tapahtuma.rallies[0]).rallyId;
@@ -192,8 +235,8 @@ async function paivita() {
     };
     piirra(); naytaTila(); piilotaSplash();
   } catch (e) {
-    document.getElementById('tila').innerHTML = '<span class="virhe">Virhe haussa: ' + esc(e.message) + '</span> · yritetään uudelleen 30 s päästä';
-    if (!data) document.getElementById('sisalto').innerHTML = '<div class="kortti virhe">Tietojen haku epäonnistui. Yritetään uudelleen 30 s päästä.</div>';
+    if (nakyma === 'tulokset') document.getElementById('tila').innerHTML = '<span class="virhe">Virhe haussa: ' + esc(e.message) + '</span> · yritetään uudelleen 30 s päästä';
+    if (!data && nakyma === 'tulokset') document.getElementById('sisalto').innerHTML = '<div class="kortti virhe">Tietojen haku epäonnistui. Yritetään uudelleen 30 s päästä.</div>';
     piilotaSplash();
   }
 }
@@ -327,27 +370,31 @@ function aikatauluOsio(lista) {
   return h + '</table></div></details></div>';
 }
 
-function otsikko() {
-  if (!tapahtuma) return;
-  document.getElementById('ralli').textContent = tapahtuma.name;
-  document.title = tapahtuma.name + ' · Ralli Live';
-  const a = tapahtuma.startDate.split('-'), l = tapahtuma.finishDate.split('-');
-  document.getElementById('pv').textContent =
-    (+a[2]) + '.–' + (+l[2]) + '.' + (+l[1]) + '.' + l[0] + ' · ' + tapahtuma.location;
+// "2026-10-01" + "2026-10-04" → "1.–4.10.2026"
+function pvVali(alku, loppu) {
+  const a = alku.split('-').map(Number), l = loppu.split('-').map(Number);
+  return a[1] === l[1] ? a[2] + '.–' + l[2] + '.' + l[1] + '.' + l[0]
+                       : a[2] + '.' + a[1] + '.–' + l[2] + '.' + l[1] + '.' + l[0];
+}
+
+function ralliOtsikko() {
+  if (!tapahtuma) return '';
+  return '<div class="ralli-nimi">' + esc(tapahtuma.name) + '</div>'
+       + '<div class="ralli-pv">' + pvVali(tapahtuma.startDate, tapahtuma.finishDate) + ' · ' + esc(tapahtuma.location) + '</div>';
 }
 
 function piirra() {
-  if (!data) return;
-  otsikko();
+  if (nakyma !== 'tulokset') return;
   const el = document.getElementById('sisalto');
+  if (!data) { el.innerHTML = '<div class="kortti">Ladataan…</div>'; return; }
   if (data.eiAlkanut) {
-    el.innerHTML = '<div class="kortti"><div class="ek-otsikko">Ralli ei ole vielä alkanut</div>'
+    el.innerHTML = '<div class="kortti">' + ralliOtsikko() + '<div class="ek-otsikko">Ralli ei ole vielä alkanut</div>'
       + seuraavaRivi(data.seuraava) + '</div>' + aikatauluOsio(data.aikataulu);
     return;
   }
   const d = data;
   const ajossa = suodata(d.ajossa).map(r => esc(r.nimi));
-  let h = '<div class="kortti"><div class="ek-otsikko">' + esc(d.ek.koodi) + ' ' + esc(d.ek.nimi)
+  let h = '<div class="kortti">' + ralliOtsikko() + '<div class="ek-otsikko">' + esc(d.ek.koodi) + ' ' + esc(d.ek.nimi)
         + (d.ek.tila === 'Running' ? '<span class="live">LIVE</span>' : '') + '</div>'
         + '<div class="ala">' + esc(d.ek.km) + ' km</div>'
         + seuraavaRivi(d.seuraava) + suodatin()
@@ -361,13 +408,77 @@ function piirra() {
 }
 
 function naytaTila() {
+  if (nakyma !== 'tulokset') return;
   const t = new Date().toLocaleTimeString('fi-FI', { timeZone: 'Europe/Helsinki' });
   document.getElementById('tila').textContent = 'Päivitetty ' + t + ' · päivittyy 30 s välein · Tiedot: wrc.com';
 }
 
-paivita();
-setInterval(paivita, PAIVITYS_MS);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) paivita(); });
+// ---------- kalenteri ----------
+// Tämä päivä Suomen aikaa muodossa "2027-01-21"
+function tanaan() {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Helsinki' }).format(new Date());
+}
+// Päiviä päivästä a päivään b (molemmat "YYYY-MM-DD")
+function paiviaVali(a, b) {
+  const p = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+  return Math.round((p(b) - p(a)) / 86400000);
+}
+
+function piirraKalenteri() {
+  if (nakyma !== 'kalenteri') return;
+  const t = tanaan();
+  const seurIdx = KAUSI.findIndex(r => r.loppu >= t);
+  const ajettu = KAUSI.filter(r => r.loppu < t).length;
+  let h = '<div class="kortti"><h2>Kausi ' + KAUSI_VUOSI + '</h2>'
+        + '<div class="ala" style="margin-bottom:6px">' + KAUSI.length + ' osakilpailua · ' + ajettu + ' ajettu</div>';
+  KAUSI.forEach((r, i) => {
+    const c = ['kal-rivi'];
+    if (r.loppu < t) c.push('ajettu');
+    if (i === seurIdx) c.push('seuraava');
+    if (r.suomi) c.push('suomi');
+    let laskuri = '';
+    if (i === seurIdx) {
+      const d = paiviaVali(t, r.alku);
+      laskuri = d <= 0 ? 'Käynnissä' : d === 1 ? 'Huomenna' : d + ' pv';
+    }
+    h += '<div class="' + c.join(' ') + '"><div class="kal-nro">' + (i + 1) + '</div>'
+       + '<div class="kal-tiedot"><div class="kal-nimi">' + esc(r.nimi) + '</div>'
+       + '<div class="kal-ala">' + pvVali(r.alku, r.loppu) + ' · ' + esc(r.alusta) + '</div></div>'
+       + '<div class="kal-laskuri">' + laskuri + '</div></div>';
+  });
+  if (seurIdx === -1) h += '<div class="ala" style="margin-top:8px">Kausi on päättynyt.</div>';
+  document.getElementById('sisalto').innerHTML = h + '</div>';
+  document.getElementById('tila').textContent = 'Kalenteri: FIA / WRC Promoter';
+}
+
+// ---------- näkymän valinta ----------
+// Oletuksena tulokset rallin aikana (päivää ennen – päivä jälkeen), muuten kalenteri
+function oletusNakyma() {
+  const t = tanaan();
+  const kaynnissa = KAUSI.some(r => paiviaVali(t, r.alku) <= 1 && paiviaVali(r.loppu, t) <= 1);
+  return kaynnissa ? 'tulokset' : 'kalenteri';
+}
+
+function vaihdaNakyma() {
+  const h = location.hash.replace('#', '');
+  nakyma = (h === 'tulokset' || h === 'kalenteri') ? h : oletusNakyma();
+  document.getElementById('tab-tulokset').classList.toggle('aktiivinen', nakyma === 'tulokset');
+  document.getElementById('tab-kalenteri').classList.toggle('aktiivinen', nakyma === 'kalenteri');
+  window.scrollTo(0, 0);
+  if (nakyma === 'kalenteri') {
+    piirraKalenteri();
+    piilotaSplash();
+  } else {
+    piirra();
+    if (data) naytaTila();
+    paivita();
+  }
+}
+
+window.addEventListener('hashchange', vaihdaNakyma);
+vaihdaNakyma();
+setInterval(() => { paivita(); piirraKalenteri(); }, PAIVITYS_MS);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { paivita(); piirraKalenteri(); } });
 </script>
 </body>
 </html>
