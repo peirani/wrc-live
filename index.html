@@ -37,6 +37,9 @@
   .kal-rivi.seuraava { background: var(--live); border-left: 4px solid var(--orange); border-radius: 4px; padding-left: 8px; }
   .kal-rivi.seuraava .kal-laskuri { color: var(--orange); }
   .kal-rivi.suomi .kal-nimi { color: var(--fin); font-weight: 700; }
+  .kal-nimi a { color: inherit; text-decoration: none; }
+  .kal-nimi .nuoli { color: #aaa; font-size: .8rem; font-weight: 400; }
+  a.ulkolinkki { color: var(--fin); font-weight: 600; text-decoration: none; white-space: nowrap; }
   .flash { background: #fff; border-left: 4px solid var(--orange); border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
   .flash-rivi { padding: 5px 0; font-size: .9rem; border-bottom: 1px solid var(--line); }
   .flash-rivi:last-child { border-bottom: none; }
@@ -116,21 +119,21 @@ const PAIVITYS_MS = 30000;
 // ===== Kauden kalenteri: päivitetään kerran vuodessa (tai peruutuksen sattuessa) =====
 const KAUSI_VUOSI = 2027;
 const KAUSI = [
-  { nimi: 'Monte Carlo',        alku: '2027-01-21', loppu: '2027-01-24', alusta: 'asfaltti, lumi ja jää' },
-  { nimi: 'Ruotsi',             alku: '2027-02-18', loppu: '2027-02-21', alusta: 'lumi ja jää' },
-  { nimi: 'Safari, Kenia',      alku: '2027-03-18', loppu: '2027-03-21', alusta: 'sora' },
-  { nimi: 'Kroatia',            alku: '2027-04-08', loppu: '2027-04-11', alusta: 'asfaltti' },
-  { nimi: 'Kanariansaaret',     alku: '2027-05-06', loppu: '2027-05-09', alusta: 'asfaltti' },
-  { nimi: 'Japani',             alku: '2027-06-03', loppu: '2027-06-06', alusta: 'asfaltti' },
-  { nimi: 'Akropolis, Kreikka', alku: '2027-06-24', loppu: '2027-06-27', alusta: 'sora' },
-  { nimi: 'Italia, Rooma',      alku: '2027-07-08', loppu: '2027-07-11', alusta: 'asfaltti' },
-  { nimi: 'Viro',               alku: '2027-07-22', loppu: '2027-07-25', alusta: 'sora' },
-  { nimi: 'Suomi',              alku: '2027-07-29', loppu: '2027-08-01', alusta: 'sora', suomi: true },
-  { nimi: 'USA',                alku: '2027-08-26', loppu: '2027-08-29', alusta: 'sora' },
-  { nimi: 'Skotlanti',          alku: '2027-09-30', loppu: '2027-10-03', alusta: 'sora' },
-  { nimi: 'Paraguay',           alku: '2027-10-21', loppu: '2027-10-24', alusta: 'sora' },
-  { nimi: 'Chile',              alku: '2027-11-04', loppu: '2027-11-07', alusta: 'sora' },
-  { nimi: 'Saudi-Arabia',       alku: '2027-11-25', loppu: '2027-11-28', alusta: 'sora' }
+  { nimi: 'Monte Carlo',        alku: '2027-01-21', loppu: '2027-01-24', alusta: 'asfaltti, lumi ja jää', wrc: 'wrc-rallye-monte-carlo-2027' },
+  { nimi: 'Ruotsi',             alku: '2027-02-18', loppu: '2027-02-21', alusta: 'lumi ja jää', wrc: 'wrc-rally-sweden-2027' },
+  { nimi: 'Safari, Kenia',      alku: '2027-03-18', loppu: '2027-03-21', alusta: 'sora', wrc: 'wrc-safari-rally-kenya-2027' },
+  { nimi: 'Kroatia',            alku: '2027-04-08', loppu: '2027-04-11', alusta: 'asfaltti', wrc: 'wrc-croatia-rally-2027' },
+  { nimi: 'Kanariansaaret',     alku: '2027-05-06', loppu: '2027-05-09', alusta: 'asfaltti', wrc: 'wrc-rally-islas-canarias-2027' },
+  { nimi: 'Japani',             alku: '2027-06-03', loppu: '2027-06-06', alusta: 'asfaltti', wrc: 'wrc-forum8-rally-japan-2027' },
+  { nimi: 'Akropolis, Kreikka', alku: '2027-06-24', loppu: '2027-06-27', alusta: 'sora', wrc: 'wrc-eko-acropolis-rally-greece-2027' },
+  { nimi: 'Italia, Rooma',      alku: '2027-07-08', loppu: '2027-07-11', alusta: 'asfaltti', wrc: 'wrc-rally-italia-2027' },
+  { nimi: 'Viro',               alku: '2027-07-22', loppu: '2027-07-25', alusta: 'sora', wrc: 'wrc-delfi-rally-estonia-2027' },
+  { nimi: 'Suomi',              alku: '2027-07-29', loppu: '2027-08-01', alusta: 'sora', suomi: true, wrc: 'wrc-secto-rally-finland-2027' },
+  { nimi: 'USA',                alku: '2027-08-26', loppu: '2027-08-29', alusta: 'sora', wrc: 'wrc-hankook-rally-us-2027' },
+  { nimi: 'Skotlanti',          alku: '2027-09-30', loppu: '2027-10-03', alusta: 'sora', wrc: 'wrc-rally-scotland-2027' },
+  { nimi: 'Paraguay',           alku: '2027-10-21', loppu: '2027-10-24', alusta: 'sora', wrc: 'wrc-rally-del-paraguay-2027' },
+  { nimi: 'Chile',              alku: '2027-11-04', loppu: '2027-11-07', alusta: 'sora', wrc: 'wrc-rally-chile-bio-bio-2027' },
+  { nimi: 'Saudi-Arabia',       alku: '2027-11-25', loppu: '2027-11-28', alusta: 'sora', wrc: 'wrc-rally-saudi-arabia-2027' }
 ];
 
 let nakyma = null;   // 'tulokset' tai 'kalenteri'
@@ -520,10 +523,17 @@ function pvVali(alku, loppu) {
                        : a[2] + '.' + a[1] + '.–' + l[2] + '.' + l[1] + '.' + l[0];
 }
 
+const wrcSivu = slug => 'https://www.wrc.com/en/events/' + slug;
+const liveSivu = slug => wrcSivu(slug) + '/live-updates-' + slug;
+
 function ralliOtsikko() {
   if (!tapahtuma) return '';
+  // Sama ralli kalenterissa (alkupäivän mukaan) → linkki wrc.com:n Live Updates -sivulle
+  const kal = KAUSI.find(r => r.alku === tapahtuma.startDate && r.wrc);
   return '<div class="ralli-nimi">' + esc(tapahtuma.name) + '</div>'
-       + '<div class="ralli-pv">' + pvVali(tapahtuma.startDate, tapahtuma.finishDate) + ' · ' + esc(tapahtuma.location) + '</div>';
+       + '<div class="ralli-pv">' + pvVali(tapahtuma.startDate, tapahtuma.finishDate) + ' · ' + esc(tapahtuma.location)
+       + (kal ? ' · <a class="ulkolinkki" href="' + liveSivu(kal.wrc) + '" target="_blank" rel="noopener">Live-päivitykset (wrc.com) ↗</a>' : '')
+       + '</div>';
 }
 
 function piirra() {
@@ -586,7 +596,9 @@ function piirraKalenteri() {
       laskuri = d <= 0 ? 'Käynnissä' : d === 1 ? 'Huomenna' : d + ' pv';
     }
     h += '<div class="' + c.join(' ') + '"><div class="kal-nro">' + (i + 1) + '</div>'
-       + '<div class="kal-tiedot"><div class="kal-nimi">' + esc(r.nimi) + '</div>'
+       + '<div class="kal-tiedot"><div class="kal-nimi">'
+       + (r.wrc ? '<a href="' + wrcSivu(r.wrc) + '" target="_blank" rel="noopener">' + esc(r.nimi) + ' <span class="nuoli">↗</span></a>' : esc(r.nimi))
+       + '</div>'
        + '<div class="kal-ala">' + pvVali(r.alku, r.loppu) + ' · ' + esc(r.alusta) + '</div></div>'
        + '<div class="kal-laskuri">' + laskuri + '</div></div>';
   });
