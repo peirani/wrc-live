@@ -37,6 +37,11 @@
   .kal-rivi.seuraava { background: var(--live); border-left: 4px solid var(--orange); border-radius: 4px; padding-left: 8px; }
   .kal-rivi.seuraava .kal-laskuri { color: var(--orange); }
   .kal-rivi.suomi .kal-nimi { color: var(--fin); font-weight: 700; }
+  .flash { background: #fff; border-left: 4px solid var(--orange); border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  .flash-rivi { padding: 5px 0; font-size: .9rem; border-bottom: 1px solid var(--line); }
+  .flash-rivi:last-child { border-bottom: none; }
+  .flash-rivi .aika { color: #777; font-size: .8rem; white-space: nowrap; }
+  .flash-rivi.fin b { color: var(--fin); }
   main { max-width: 960px; margin: 0 auto; padding: 12px; }
   .kortti { background: #fff; border-radius: 10px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
   h2 { font-size: 1.05rem; margin: 0 0 8px; }
@@ -212,10 +217,12 @@ async function paivita() {
 
     // Kokonaistilanne: käynnissä olevan EK:n aikana edellisen EK:n jälkeinen (täysi lista)
     let kokEK = (nyt.status === 'Running' && edellinen) ? edellinen : nyt;
-    const [ekAjat, splitit, kok0] = await Promise.all([
+    const [ekAjat, splitit, kok0, keskeytykset, sakot] = await Promise.all([
       hae('/stages/' + nyt.stageId + '/stagetimes.json' + q),
       (nyt.splitPoints || []).length ? hae('/stages/' + nyt.stageId + '/splittimes.json' + q) : Promise.resolve([]),
-      hae('/stages/' + kokEK.stageId + '/results.json' + q)
+      hae('/stages/' + kokEK.stageId + '/results.json' + q),
+      hae('/retirements.json').catch(() => []),   // flash-palkki ei saa kaataa sivua
+      hae('/penalties.json').catch(() => [])
     ]);
     let kok = kok0;
     if (!kok.length && kokEK === nyt && edellinen) {
@@ -223,12 +230,16 @@ async function paivita() {
       kok = await hae('/stages/' + kokEK.stageId + '/results.json' + q);
     }
 
+    const va = valiajat(nyt, ekAjat, splitit, k);
     data = {
+      flash: aikahavikit(va, nyt)
+               .concat(keskeytysFlash(keskeytykset, ekt, k))
+               .concat(sakkoFlash(sakot, ekt, k, [nyt, edellinen])),
       ek: { koodi: nyt.code, nimi: nyt.name, km: nyt.distance, tila: nyt.status },
       ekRivit: ekAjat.filter(t => t.status === 'Completed' && t.elapsedDurationMs != null && k(t.entryId))
                      .map(t => ({ ...k(t.entryId), ms: t.elapsedDurationMs })),
       ajossa: ekAjat.filter(t => t.status === 'Running' && k(t.entryId)).map(t => k(t.entryId)),
-      va: valiajat(nyt, ekAjat, splitit, k),
+      va: va,
       kokEK: kokEK.code,
       kokRivit: kok.filter(r => k(r.entryId)).map(r => ({ ...k(r.entryId), ms: r.totalTimeMs, sakkoMs: r.penaltyTimeMs || 0 })),
       aikataulu, seuraava
@@ -283,6 +294,121 @@ function valiajat(ek, ekAjat, splitit, k) {
     otsikot: pisteet.map(p => ({ nro: p.number, km: p.distance })),
     rivit: rivit.map(r => ({ ...k(r.id), ajossa: ajossa.has(r.id), a: r.a }))
   };
+}
+
+// ---------- flash-palkki ----------
+const FLASH_TESTI = new URLSearchParams(location.search).has('flash');   // ?flash = näytä myös vanhat (testaus)
+const FLASH_IKA_MS = 4 * 3600000;    // keskeytykset näkyvät 4 h
+const FLASH_MAX = 6;
+const AIKAHAVIO_MS = 20000;          // aikahäviö, josta tulee flash
+const SAKKO_MIN_MS = 30000;          // pienemmät sakot ohitetaan
+let nahdytSakot = null;              // sakko-id:t, jotka on jo nähty tällä käynnillä
+const uudetSakot = {};               // penaltyId → havaintohetki
+
+// controlId → "SS9" (EK:n tarkastusasemat stages.json:sta)
+function tarkastusKartta(ekt) {
+  const m = {};
+  ekt.forEach(s => (s.controls || []).forEach(c => m[c.controlId] = s.code));
+  return m;
+}
+
+function syySuomeksi(r) {
+  const s = String(r || '').toUpperCase();
+  if (s.includes('CHANICAL')) return 'tekninen vika';
+  if (s.includes('ACCIDENT')) return 'ulosajo';
+  if (s.includes('ROLL CAGE')) return 'turvakaari vaurioitui';
+  if (s.includes('MEDICAL')) return 'terveydellinen syy';
+  return s.toLowerCase();
+}
+
+function keskeytysFlash(lista, ekt, k) {
+  const kartta = tarkastusKartta(ekt);
+  return lista.filter(r => r.status !== 'Rejoined' && k(r.entryId)).map(r => {
+    const t = Date.parse(/Z$/.test(r.retirementDateTime) ? r.retirementDateTime : r.retirementDateTime + 'Z');
+    const kj = k(r.entryId);
+    return {
+      t: t, luokka: kj.luokka, fin: kj.maa === 'FIN',
+      html: '⚠ ' + (kartta[r.controlId] ? '<b>' + esc(kartta[r.controlId]) + '</b> · ' : '')
+          + '<b>' + esc(kj.suku) + '</b> keskeytti – ' + esc(syySuomeksi(r.reason))
+          + (r.status === 'Permanent' ? ' (lopullisesti)' : '')
+    };
+  }).filter(f => FLASH_TESTI || Date.now() - f.t < FLASH_IKA_MS);
+}
+
+// 130000 → "2 min 10 s", 30000 → "30 s"
+function sakkoAika(ms) {
+  const m = Math.floor(ms / 60000), s = Math.round(ms % 60000 / 1000);
+  return m ? m + ' min' + (s ? ' ' + s + ' s' : '') : s + ' s';
+}
+
+// Sakoissa ei ole kellonaikaa: näytetään nykyisen/edellisen EK:n sakot ja tällä käynnillä ilmestyneet uudet
+function sakkoFlash(lista, ekt, k, ekRajaus) {
+  const kartta = tarkastusKartta(ekt);
+  const koodit = new Set(ekRajaus.filter(Boolean).map(s => s.code));
+  const ensimmainen = nahdytSakot === null;
+  if (ensimmainen) nahdytSakot = new Set();
+  const tulos = [];
+  lista.forEach(p => {
+    if (!nahdytSakot.has(p.penaltyId)) {
+      nahdytSakot.add(p.penaltyId);
+      if (!ensimmainen) uudetSakot[p.penaltyId] = Date.now();
+    }
+    const kj = k(p.entryId);
+    if (!kj || p.penaltyDurationMs < SAKKO_MIN_MS) return;
+    const ek = kartta[p.controlId];
+    const uusi = uudetSakot[p.penaltyId];
+    if (!uusi && !FLASH_TESTI && !(ek && koodit.has(ek))) return;
+    tulos.push({
+      t: uusi || 0, luokka: kj.luokka, fin: kj.maa === 'FIN',
+      html: '⏱ ' + (ek ? '<b>' + esc(ek) + '</b> · ' : '') + '<b>' + esc(kj.suku) + '</b> sai sakkoa '
+          + sakkoAika(p.penaltyDurationMs) + ' – ' + esc(String(p.reason).toLowerCase())
+    });
+  });
+  return tulos;
+}
+
+// Iso aikahäviö kahden väliajan välillä (esim. rengasrikko, pyörähdys) verrattuna oman luokan mediaaniin
+function aikahavikit(va, ek) {
+  if (!va) return [];
+  const n = va.otsikot.length + 1;   // osuuksia: lähtö–1, 1–2, …, viimeinen–maali
+  const osuus = r => r.a.map((v, i) => (v == null || (i > 0 && r.a[i - 1] == null)) ? null : v - (i > 0 ? r.a[i - 1] : 0));
+  const luokittain = {};
+  va.rivit.forEach(r => (luokittain[r.luokka] = luokittain[r.luokka] || []).push({ r, o: osuus(r) }));
+  const tulos = [];
+  Object.values(luokittain).forEach(autot => {
+    for (let i = 0; i < n; i++) {
+      const arvot = autot.map(x => x.o[i]).filter(v => v != null).sort((a, b) => a - b);
+      if (arvot.length < 3) continue;
+      const mediaani = arvot[Math.floor(arvot.length / 2)];
+      autot.forEach(x => {
+        const havio = x.o[i] != null ? x.o[i] - mediaani : 0;
+        if (havio < AIKAHAVIO_MS) return;
+        const vali = i === 0 ? 'lähtö–1' : i === n - 1 ? (n - 1) + '–maali' : i + '–' + (i + 1);
+        tulos.push({
+          t: Date.now(), luokka: x.r.luokka, fin: x.r.maa === 'FIN', nyt: true,
+          html: '⏱ <b>' + esc(ek.code) + '</b> · <b>' + esc(x.r.suku) + '</b> menetti ' + Math.round(havio / 1000) + ' s (väliaika ' + vali + ')'
+        });
+      });
+    }
+  });
+  return tulos;
+}
+
+function flashAika(f) {
+  if (f.nyt) return 'tällä EK:lla';
+  if (!f.t) return '';
+  const min = Math.round((Date.now() - f.t) / 60000);
+  if (min < 1) return 'juuri nyt';
+  if (min < 60) return min + ' min sitten';
+  return 'klo ' + new Date(f.t).toLocaleTimeString('fi-FI', { timeZone: 'Europe/Helsinki', hour: 'numeric', minute: '2-digit' });
+}
+
+function flashPalkki(lista) {
+  const rivit = suodata(lista || []).slice().sort((a, b) => b.t - a.t).slice(0, FLASH_MAX);
+  if (!rivit.length) return '';
+  return '<div class="flash">' + rivit.map(f =>
+    '<div class="flash-rivi' + (f.fin ? ' fin' : '') + '">' + f.html + ' <span class="aika">· ' + flashAika(f) + '</span></div>'
+  ).join('') + '</div>';
 }
 
 // ---------- piirtäminen ----------
@@ -400,6 +526,7 @@ function piirra() {
         + seuraavaRivi(d.seuraava) + suodatin()
         + (ajossa.length ? '<div class="ajossa">EK:lla nyt: ' + ajossa.join(', ') + '</div>' : '')
         + '</div>';
+  h += flashPalkki(d.flash);
   h += '<div class="kortti"><h2>EK-ajat</h2>' + taulukko(d.ekRivit, 'EK-aika', false) + '</div>';
   h += valiaikaTaulukko(d.va);
   h += '<div class="kortti"><h2>Kokonaistilanne ' + esc(d.kokEK) + ':n jälkeen</h2>' + taulukko(d.kokRivit, 'Kokonaisaika', true) + '</div>';
