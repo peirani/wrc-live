@@ -367,29 +367,46 @@ function sakkoFlash(lista, ekt, k, ekRajaus) {
   return tulos;
 }
 
-// Iso aikahäviö kahden väliajan välillä (esim. rengasrikko, pyörähdys) verrattuna oman luokan mediaaniin
+// Äkillinen aikahäviö (esim. rengasrikko, pyörähdys): kuljettajaa verrataan hänen omaan vauhtiinsa
+// samalla EK:lla, jolloin tasaisesti hitaammat kuljettajat eivät aiheuta hälytystä.
+// Vain käynnissä olevalla EK:lla.
+const mediaani = arr => { const s = arr.slice().sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+
 function aikahavikit(va, ek) {
-  if (!va) return [];
+  if (!va || ek.status !== 'Running') return [];
   const n = va.otsikot.length + 1;   // osuuksia: lähtö–1, 1–2, …, viimeinen–maali
   const osuus = r => r.a.map((v, i) => (v == null || (i > 0 && r.a[i - 1] == null)) ? null : v - (i > 0 ? r.a[i - 1] : 0));
   const luokittain = {};
   va.rivit.forEach(r => (luokittain[r.luokka] = luokittain[r.luokka] || []).push({ r, o: osuus(r) }));
   const tulos = [];
   Object.values(luokittain).forEach(autot => {
+    // luokan mediaaniaika jokaiselle osuudelle (vähintään 3 autoa)
+    const med = [];
     for (let i = 0; i < n; i++) {
-      const arvot = autot.map(x => x.o[i]).filter(v => v != null).sort((a, b) => a - b);
-      if (arvot.length < 3) continue;
-      const mediaani = arvot[Math.floor(arvot.length / 2)];
-      autot.forEach(x => {
-        const havio = x.o[i] != null ? x.o[i] - mediaani : 0;
-        if (havio < AIKAHAVIO_MS) return;
-        const vali = i === 0 ? 'lähtö–1' : i === n - 1 ? (n - 1) + '–maali' : i + '–' + (i + 1);
-        tulos.push({
-          t: Date.now(), luokka: x.r.luokka, fin: x.r.maa === 'FIN', nyt: true,
-          html: '⏱ <b>' + esc(ek.code) + '</b> · <b>' + esc(x.r.suku) + '</b> menetti ' + Math.round(havio / 1000) + ' s (väliaika ' + vali + ')'
-        });
-      });
+      const arvot = autot.map(x => x.o[i]).filter(v => v != null);
+      med[i] = arvot.length >= 3 ? mediaani(arvot) : null;
     }
+    autot.forEach(x => {
+      // kuljettajan suhteellinen vauhti kullakin osuudella (1.05 = 5 % mediaania hitaampi)
+      const suhde = x.o.map((v, i) => (v != null && med[i]) ? v / med[i] : null);
+      let paras = null;
+      suhde.forEach((s, i) => {
+        if (s == null) return;
+        const muut = suhde.filter((v, j) => v != null && j !== i);
+        // oma perusvauhti muilta osuuksilta; jos niitä ei vielä ole, vaaditaan selvästi isompi häviö
+        const odotettu = muut.length ? med[i] * mediaani(muut) : med[i];
+        const raja = muut.length ? AIKAHAVIO_MS : 2 * AIKAHAVIO_MS;
+        const havio = x.o[i] - odotettu;
+        if (havio >= raja && (!paras || havio > paras.havio)) paras = { havio, i };
+      });
+      if (!paras) return;
+      const i = paras.i;
+      const vali = i === 0 ? 'lähtö–1' : i === n - 1 ? (n - 1) + '–maali' : i + '–' + (i + 1);
+      tulos.push({
+        t: Date.now(), luokka: x.r.luokka, fin: x.r.maa === 'FIN', nyt: true,
+        html: '⏱ <b>' + esc(ek.code) + '</b> · <b>' + esc(x.r.suku) + '</b> menetti ' + Math.round(paras.havio / 1000) + ' s (väliaika ' + vali + ')'
+      });
+    });
   });
   return tulos;
 }
