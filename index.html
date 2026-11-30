@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ralli Live</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0a1a2f">
+<link rel="icon" type="image/png" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ralli Live">
 <style>
   :root {
     --navy: #0a1a2f; --orange: #f26522; --bg: #f2f4f7; --line: #e3e6ea;
@@ -47,6 +53,11 @@
   tr.kaynnissa td { background: var(--live); font-weight: 600; }
   #tila { font-size: .8rem; color: #666; text-align: center; padding: 6px 12px 18px; }
   .virhe { color: #b00; }
+  #splash { position: fixed; inset: 0; z-index: 100; background: var(--navy); display: flex; flex-direction: column;
+            align-items: center; justify-content: center; gap: 18px; transition: opacity .35s ease; }
+  #splash img { width: 128px; height: 128px; border-radius: 24px; }
+  #splash .teksti { color: #fff; opacity: .7; font-size: .9rem; }
+  #splash.pois { opacity: 0; pointer-events: none; }
   @media (max-width: 600px) {
     main { padding: 8px; }
     .kortti { padding: 10px; }
@@ -54,11 +65,12 @@
     .pitka, .maa, table.tulos .piilo { display: none; }
     .lyhyt { display: inline; }
     .napit { gap: 5px; }
-    .napit button { padding: 4px 10 px; font-size: .85rem; } 
+    .napit button { padding: 4px 10px; font-size: .85rem; }
   }
 </style>
 </head>
 <body>
+<div id="splash"><img src="icon-192.png" alt=""><div class="teksti" id="splashTeksti">Ladataan…</div></div>
 <header>
   <div class="ralli" id="ralli">Ralli Live</div>
   <div class="pv" id="pv"></div>
@@ -178,10 +190,23 @@ async function paivita() {
       kokRivit: kok.filter(r => k(r.entryId)).map(r => ({ ...k(r.entryId), ms: r.totalTimeMs, sakkoMs: r.penaltyTimeMs || 0 })),
       aikataulu, seuraava
     };
-    piirra(); naytaTila();
+    piirra(); naytaTila(); piilotaSplash();
   } catch (e) {
     document.getElementById('tila').innerHTML = '<span class="virhe">Virhe haussa: ' + esc(e.message) + '</span> · yritetään uudelleen 30 s päästä';
+    if (!data) document.getElementById('sisalto').innerHTML = '<div class="kortti virhe">Tietojen haku epäonnistui. Yritetään uudelleen 30 s päästä.</div>';
+    piilotaSplash();
   }
+}
+
+// Aloitusruutu näkyy vähintään hetken ja häivytetään, kun ensimmäinen haku on valmis
+const splashAlku = Date.now();
+function piilotaSplash() {
+  const s = document.getElementById('splash');
+  if (!s || s.classList.contains('pois')) return;
+  setTimeout(() => {
+    s.classList.add('pois');
+    setTimeout(() => s.remove(), 400);
+  }, Math.max(0, 600 - (Date.now() - splashAlku)));
 }
 
 // Väliajat: rivit = autot, a = ajat ms (väliaikapisteet + maali viimeisenä)
