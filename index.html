@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ralli Live</title>
+<style>
+  :root {
+    --navy: #0a1a2f; --orange: #f26522; --bg: #f2f4f7; --line: #e3e6ea;
+    --th: #d5dde6; --thline: #9aa7b5; --fin: #1a4fa0; --live: #fff1e6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: #111; }
+  header { background: var(--navy); color: #fff; padding: 14px 16px; }
+  header .ralli { font-size: 1.25rem; font-weight: 700; max-width: 960px; margin: 0 auto; }
+  header .pv { font-size: .85rem; opacity: .75; margin: 2px auto 0; max-width: 960px; }
+  main { max-width: 960px; margin: 0 auto; padding: 12px; }
+  .kortti { background: #fff; border-radius: 10px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  h2 { font-size: 1.05rem; margin: 0 0 8px; }
+  .ek-otsikko { font-size: 1.15rem; font-weight: 700; }
+  .ala { color: #555; font-size: .85rem; }
+  .live { display: inline-block; background: var(--orange); color: #fff; border-radius: 4px; padding: 1px 7px; font-size: .75rem; font-weight: 700; margin-left: 6px; vertical-align: middle; }
+  .seur { background: #e8f0fb; border-left: 4px solid var(--fin); padding: 7px 10px; border-radius: 4px; font-size: .9rem; margin-top: 10px; }
+  .ajossa { background: var(--live); border-left: 4px solid var(--orange); padding: 7px 10px; border-radius: 4px; font-size: .9rem; margin-top: 8px; }
+  .napit { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+  .napit button { border: 1px solid #c5ccd5; background: #fff; color: #111; border-radius: 16px; padding: 5px 14px; font: inherit; font-size: .9rem; cursor: pointer; }
+  .napit button.valittu { background: var(--orange); border-color: var(--orange); color: #fff; font-weight: 600; }
+  .wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+  th, td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { background: var(--th); border-bottom: 2px solid var(--thline); font-weight: 600; }
+  .n { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.fin .nimi { color: var(--fin); font-weight: 700; }
+  .maa { color: #666; font-size: .8rem; }
+  .lyhyt { display: none; }
+  table.va { width: auto; }
+  table.va td { vertical-align: top; line-height: 1.25; }
+  table.va .kiintea { position: sticky; left: 0; background: #fff; z-index: 1; border-right: 1px solid var(--line); }
+  table.va th.kiintea { background: var(--th); }
+  tr.ajossa-rivi td, tr.ajossa-rivi td.kiintea { background: var(--live); }
+  .ero { color: #c0392b; font-size: .8rem; }
+  .km { color: #555; font-size: .75rem; font-weight: 400; }
+  details summary { font-weight: 700; font-size: 1.05rem; cursor: pointer; }
+  table.at { margin-top: 8px; }
+  table.at td { white-space: normal; }
+  tr.ajettu td { color: #888; }
+  tr.kaynnissa td { background: var(--live); font-weight: 600; }
+  #tila { font-size: .8rem; color: #666; text-align: center; padding: 6px 12px 18px; }
+  .virhe { color: #b00; }
+  @media (max-width: 600px) {
+    main { padding: 8px; }
+    .kortti { padding: 10px; }
+    th, td { padding: 5px 5px; font-size: .85rem; }
+    .pitka, .maa, table.tulos .piilo { display: none; }
+    .lyhyt { display: inline; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="ralli" id="ralli">Ralli Live</div>
+  <div class="pv" id="pv"></div>
+</header>
+<main id="sisalto"><div class="kortti">Ladataan…</div></main>
+<div id="tila"></div>
+
+<script>
+// ===== Ainoa käsin vaihdettava luku: tulossivun "idSas" =====
+const EVENT_ID = 647;
+
+const API = 'https://p-p.redbull.com/rb-wrccom-lintegration-yv-prod/api/events/' + EVENT_ID;
+const LUOKAT = { Rally1: 'WRC', Rally2: 'WRC2', Rally3: 'WRC3' };   // muut luokat jätetään pois
+const PAIVITYS_MS = 30000;
+
+let tapahtuma = null, kuljettajat = null, kjHaettu = 0;
+let data = null, valittu = 'Kaikki', aikatauluAuki = false;
+
+// ---------- apufunktiot ----------
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+async function hae(polku) {
+  const r = await fetch(API + polku, { cache: 'no-store' });
+  if (!r.ok) throw new Error(polku + ' → HTTP ' + r.status);
+  return r.json();
+}
+
+// 683000 → "11:23.0"
+function aika(ms) {
+  if (ms == null) return '';
+  const h = Math.floor(ms / 3600000);
+  const m = Math.floor(ms % 3600000 / 60000);
+  const s = (ms % 60000 / 1000).toFixed(1).padStart(4, '0');
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + s;
+}
+
+// 4400 → "+4.4", 0 → ""
+function ero(ms) {
+  if (!ms) return '';
+  return '+' + (ms >= 60000 ? aika(ms) : (ms / 1000).toFixed(1));
+}
+
+// UTC-aika → "la 3.10. klo 9.01" Suomen aikaa
+const pvMuoto = new Intl.DateTimeFormat('fi-FI', {
+  timeZone: 'Europe/Helsinki', weekday: 'short', day: 'numeric', month: 'numeric', hour: 'numeric', minute: '2-digit'
+});
+function lahto(s) {
+  const c = (s.controls || []).find(c => c.type === 'StageStart');
+  if (!c || !c.firstCarDueDateTime) return '';
+  const t = c.firstCarDueDateTime;
+  const d = new Date(/Z$|[+-]\d\d:\d\d$/.test(t) ? t : t + 'Z');
+  const p = Object.fromEntries(pvMuoto.formatToParts(d).map(x => [x.type, x.value]));
+  return p.weekday + ' ' + p.day + '.' + p.month + '. klo ' + p.hour + '.' + p.minute;
+}
+
+function kuljettajaKartta(entries) {
+  const m = {};
+  entries.forEach(e => {
+    const luokka = LUOKAT[e.group && e.group.name];
+    if (!luokka) return;   // Rally4, Rally5 ym. pois
+    m[e.entryId] = {
+      nro: e.identifier, nimi: e.driver.abbvName.replace(/^[\s.]+/, ''), suku: e.driver.lastName,
+      maa: e.driver.country.iso3, merkki: e.manufacturer.name, luokka: luokka
+    };
+  });
+  return m;
+}
+
+// ---------- datan haku ----------
+async function paivita() {
+  if (document.hidden) return;   // ei turhia hakuja, kun välilehti ei ole näkyvissä
+  try {
+    if (!tapahtuma) tapahtuma = await hae('.json');
+    const rallyId = (tapahtuma.rallies.find(r => r.isMain) || tapahtuma.rallies[0]).rallyId;
+    const q = '?rallyId=' + rallyId;
+
+    if (!kuljettajat || Date.now() - kjHaettu > 600000) {
+      kuljettajat = kuljettajaKartta(await hae('/rallies/' + rallyId + '/entries.json'));
+      kjHaettu = Date.now();
+    }
+    const k = id => kuljettajat[id];
+
+    const ekt = (await hae('/stages.json')).sort((a, b) => a.number - b.number);
+    const aikataulu = ekt.map(s => ({ koodi: s.code, nimi: s.name, km: s.distance, tila: s.status, aika: lahto(s) }));
+    const tuleva = ekt.find(s => s.status === 'ToRun');
+    const seuraava = tuleva ? { koodi: tuleva.code, nimi: tuleva.name, aika: lahto(tuleva) } : null;
+
+    const aloitetut = ekt.filter(s => ['Running', 'Completed', 'Interrupted'].includes(s.status));
+    if (!aloitetut.length) {
+      data = { eiAlkanut: true, aikataulu, seuraava };
+      piirra(); naytaTila(); return;
+    }
+    const nyt = aloitetut[aloitetut.length - 1];
+    const edellinen = aloitetut.length > 1 ? aloitetut[aloitetut.length - 2] : null;
+
+    // Kokonaistilanne: käynnissä olevan EK:n aikana edellisen EK:n jälkeinen (täysi lista)
+    let kokEK = (nyt.status === 'Running' && edellinen) ? edellinen : nyt;
+    const [ekAjat, splitit, kok0] = await Promise.all([
+      hae('/stages/' + nyt.stageId + '/stagetimes.json' + q),
+      (nyt.splitPoints || []).length ? hae('/stages/' + nyt.stageId + '/splittimes.json' + q) : Promise.resolve([]),
+      hae('/stages/' + kokEK.stageId + '/results.json' + q)
+    ]);
+    let kok = kok0;
+    if (!kok.length && kokEK === nyt && edellinen) {
+      kokEK = edellinen;
+      kok = await hae('/stages/' + kokEK.stageId + '/results.json' + q);
+    }
+
+    data = {
+      ek: { koodi: nyt.code, nimi: nyt.name, km: nyt.distance, tila: nyt.status },
+      ekRivit: ekAjat.filter(t => t.status === 'Completed' && t.elapsedDurationMs != null && k(t.entryId))
+                     .map(t => ({ ...k(t.entryId), ms: t.elapsedDurationMs })),
+      ajossa: ekAjat.filter(t => t.status === 'Running' && k(t.entryId)).map(t => k(t.entryId)),
+      va: valiajat(nyt, ekAjat, splitit, k),
+      kokEK: kokEK.code,
+      kokRivit: kok.filter(r => k(r.entryId)).map(r => ({ ...k(r.entryId), ms: r.totalTimeMs, sakkoMs: r.penaltyTimeMs || 0 })),
+      aikataulu, seuraava
+    };
+    piirra(); naytaTila();
+  } catch (e) {
+    document.getElementById('tila').innerHTML = '<span class="virhe">Virhe haussa: ' + esc(e.message) + '</span> · yritetään uudelleen 30 s päästä';
+  }
+}
+
+// Väliajat: rivit = autot, a = ajat ms (väliaikapisteet + maali viimeisenä)
+function valiajat(ek, ekAjat, splitit, k) {
+  const pisteet = (ek.splitPoints || []).slice().sort((a, b) => a.number - b.number);
+  if (!pisteet.length) return null;
+  const n = pisteet.length;
+  const idx = {};
+  pisteet.forEach((p, i) => idx[p.splitPointId] = i);
+
+  const autot = {};
+  const rivi = id => autot[id] = autot[id] || new Array(n + 1).fill(null);
+  splitit.forEach(s => {
+    const i = idx[s.splitPointId];
+    if (i !== undefined && s.elapsedDurationMs != null && k(s.entryId)) rivi(s.entryId)[i] = s.elapsedDurationMs;
+  });
+  ekAjat.forEach(t => {
+    if (t.status === 'Completed' && t.elapsedDurationMs != null && k(t.entryId)) rivi(t.entryId)[n] = t.elapsedDurationMs;
+  });
+  const ajossa = new Set(ekAjat.filter(t => t.status === 'Running').map(t => String(t.entryId)));
+
+  const rivit = Object.keys(autot).map(id => {
+    const a = autot[id];
+    let viim = -1;
+    a.forEach((v, i) => { if (v != null) viim = i; });
+    return { id, a, viim };
+  });
+  rivit.sort((x, y) => (y.viim - x.viim) || (x.a[x.viim] - y.a[y.viim]));   // pisimmälle ehtineet ensin
+
+  return {
+    otsikot: pisteet.map(p => ({ nro: p.number, km: p.distance })),
+    rivit: rivit.map(r => ({ ...k(r.id), ajossa: ajossa.has(r.id), a: r.a }))
+  };
+}
+
+// ---------- piirtäminen ----------
+function suodata(rivit) {
+  return valittu === 'Kaikki' ? rivit : rivit.filter(r => r.luokka === valittu);
+}
+
+function nimi(r) {
+  return '<span class="nimi"><span class="pitka">' + esc(r.nimi) + '</span><span class="lyhyt">' + esc(r.suku) + '</span></span>'
+       + ' <span class="maa">' + esc(r.maa) + '</span>';
+}
+
+function trAttr(r, lisa) {
+  const c = [];
+  if (r.maa === 'FIN') c.push('fin');
+  if (lisa) c.push(lisa);
+  return c.length ? ' class="' + c.join(' ') + '"' : '';
+}
+
+function suodatin() {
+  return '<div class="napit">' + ['Kaikki', 'WRC', 'WRC2', 'WRC3'].map(l =>
+    '<button class="' + (l === valittu ? 'valittu' : '') + '" onclick="valitse(\'' + l + '\')">' + l + '</button>'
+  ).join('') + '</div>';
+}
+
+function valitse(l) { valittu = l; piirra(); }
+
+// Sijat ja erot lasketaan suodatetun listan sisällä
+function taulukko(kaikki, aikaOtsikko, sakko) {
+  const rivit = suodata(kaikki).slice().sort((a, b) => a.ms - b.ms);
+  if (!rivit.length) return '<div class="ala">Ei aikoja.</div>';
+  let h = '<div class="wrap"><table class="tulos"><tr><th class="n">Sija</th><th>#</th><th>Kuljettaja</th>'
+        + '<th class="piilo">Auto</th><th class="piilo">Luokka</th><th class="n">' + aikaOtsikko + '</th>'
+        + '<th class="n">Ero 1.</th><th class="n piilo">Ero ed.</th>' + (sakko ? '<th class="n">Sakko</th>' : '') + '</tr>';
+  rivit.forEach((r, i) => {
+    h += '<tr' + trAttr(r) + '><td class="n">' + (i + 1) + '</td><td>' + esc(r.nro) + '</td><td>' + nimi(r) + '</td>'
+       + '<td class="piilo">' + esc(r.merkki) + '</td><td class="piilo">' + esc(r.luokka) + '</td>'
+       + '<td class="n">' + aika(r.ms) + '</td><td class="n">' + ero(r.ms - rivit[0].ms) + '</td>'
+       + '<td class="n piilo">' + ero(i ? r.ms - rivit[i - 1].ms : 0) + '</td>'
+       + (sakko ? '<td class="n">' + ero(r.sakkoMs) + '</td>' : '') + '</tr>';
+  });
+  return h + '</table></div>';
+}
+
+// Parhaat ajat ja erot lasketaan suodatetun listan sisällä; nimisarake pysyy paikallaan
+function valiaikaTaulukko(va) {
+  if (!va) return '';
+  const rivit = suodata(va.rivit);
+  if (!rivit.length) return '';
+  const parhaat = new Array(va.otsikot.length + 1).fill(null);
+  rivit.forEach(r => r.a.forEach((v, i) => {
+    if (v != null && (parhaat[i] == null || v < parhaat[i])) parhaat[i] = v;
+  }));
+  let h = '<div class="kortti"><h2>Väliajat</h2><div class="wrap"><table class="va"><tr><th class="kiintea">Kuljettaja</th>';
+  va.otsikot.forEach(o => h += '<th class="n">' + o.nro + '<br><span class="km">' + esc(o.km) + ' km</span></th>');
+  h += '<th class="n">Maali</th></tr>';
+  rivit.forEach(r => {
+    h += '<tr' + trAttr(r, r.ajossa ? 'ajossa-rivi' : '') + '><td class="kiintea">' + esc(r.nro) + ' ' + nimi(r) + '</td>';
+    r.a.forEach((v, i) => {
+      h += '<td class="n">' + (v == null ? '' : v === parhaat[i] ? '<b>' + aika(v) + '</b>'
+         : aika(v) + '<br><span class="ero">' + ero(v - parhaat[i]) + '</span>') + '</td>';
+    });
+    h += '</tr>';
+  });
+  return h + '</table></div></div>';
+}
+
+function seuraavaRivi(s) {
+  if (!s) return '';
+  return '<div class="seur">Seuraavaksi: <b>' + esc(s.koodi) + ' ' + esc(s.nimi) + '</b> · ' + esc(s.aika) + '</div>';
+}
+
+function aikatauluOsio(lista) {
+  if (!lista || !lista.length) return '';
+  const jaljella = lista.filter(s => s.tila === 'ToRun').length;
+  let h = '<div class="kortti"><details' + (aikatauluAuki ? ' open' : '') + ' ontoggle="aikatauluAuki = this.open">'
+        + '<summary>Aikataulu (' + jaljella + ' EK jäljellä)</summary>'
+        + '<div class="wrap"><table class="at"><tr><th>EK</th><th>Nimi</th><th class="n">km</th><th>Lähtö</th></tr>';
+  lista.forEach(s => {
+    const luokka = s.tila === 'Running' ? 'kaynnissa' : s.tila === 'ToRun' ? '' : 'ajettu';
+    const merkinta = s.tila === 'Cancelled' ? ' (peruttu)' : s.tila === 'Interrupted' ? ' (keskeytetty)' : '';
+    h += '<tr' + (luokka ? ' class="' + luokka + '"' : '') + '><td>' + esc(s.koodi) + '</td><td>' + esc(s.nimi) + merkinta + '</td>'
+       + '<td class="n">' + esc(s.km) + '</td><td>' + esc(s.aika) + '</td></tr>';
+  });
+  return h + '</table></div></details></div>';
+}
+
+function otsikko() {
+  if (!tapahtuma) return;
+  document.getElementById('ralli').textContent = tapahtuma.name;
+  document.title = tapahtuma.name + ' · Ralli Live';
+  const a = tapahtuma.startDate.split('-'), l = tapahtuma.finishDate.split('-');
+  document.getElementById('pv').textContent =
+    (+a[2]) + '.–' + (+l[2]) + '.' + (+l[1]) + '.' + l[0] + ' · ' + tapahtuma.location;
+}
+
+function piirra() {
+  if (!data) return;
+  otsikko();
+  const el = document.getElementById('sisalto');
+  if (data.eiAlkanut) {
+    el.innerHTML = '<div class="kortti"><div class="ek-otsikko">Ralli ei ole vielä alkanut</div>'
+      + seuraavaRivi(data.seuraava) + '</div>' + aikatauluOsio(data.aikataulu);
+    return;
+  }
+  const d = data;
+  const ajossa = suodata(d.ajossa).map(r => esc(r.nimi));
+  let h = '<div class="kortti"><div class="ek-otsikko">' + esc(d.ek.koodi) + ' ' + esc(d.ek.nimi)
+        + (d.ek.tila === 'Running' ? '<span class="live">LIVE</span>' : '') + '</div>'
+        + '<div class="ala">' + esc(d.ek.km) + ' km</div>'
+        + seuraavaRivi(d.seuraava) + suodatin()
+        + (ajossa.length ? '<div class="ajossa">EK:lla nyt: ' + ajossa.join(', ') + '</div>' : '')
+        + '</div>';
+  h += '<div class="kortti"><h2>EK-ajat</h2>' + taulukko(d.ekRivit, 'EK-aika', false) + '</div>';
+  h += valiaikaTaulukko(d.va);
+  h += '<div class="kortti"><h2>Kokonaistilanne ' + esc(d.kokEK) + ':n jälkeen</h2>' + taulukko(d.kokRivit, 'Kokonaisaika', true) + '</div>';
+  h += aikatauluOsio(d.aikataulu);
+  el.innerHTML = h;
+}
+
+function naytaTila() {
+  const t = new Date().toLocaleTimeString('fi-FI', { timeZone: 'Europe/Helsinki' });
+  document.getElementById('tila').textContent = 'Päivitetty ' + t + ' · päivittyy 30 s välein · Tiedot: wrc.com';
+}
+
+paivita();
+setInterval(paivita, PAIVITYS_MS);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) paivita(); });
+</script>
+</body>
+</html>
